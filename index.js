@@ -60,7 +60,7 @@ async function askGeminiAI(userMessage, senderName) {
     return `⚠️ Chưa cấu hình GEMINI_API_KEY trên Render!\nBạn gõ thử các từ khóa như: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi nha 🥰`;
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite:generateContent?key=${GEMINI_API_KEY}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-:generateContent?key=${GEMINI_API_KEY}`;
 
   const systemInstruction = `Bạn là Bot BAO WEDJ, trợ lý kiểm duyệt viên thân thiện và vui tính của nhóm nhạc DJ BAO WEDJ.
 - Người đang nhắn tin tên là: ${senderName}.
