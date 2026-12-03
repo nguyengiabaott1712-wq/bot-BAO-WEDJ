@@ -54,45 +54,62 @@ async function sendBotMessage(chatId, text) {
   }
 }
 
-// Hàm gọi AI Gemini để trả lời tự động
+// Hàm gọi AI Gemini để trả lời tự động (có tự động thử lại khi bị 503/429)
 async function askGeminiAI(userMessage, senderName) {
   if (!GEMINI_API_KEY) {
     return `⚠️ Chưa cấu hình GEMINI_API_KEY trên Render!\nBạn gõ thử các từ khóa như: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi nha 🥰`;
   }
 
-  try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${GEMINI_API_KEY}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${GEMINI_API_KEY}`;
 
-    const systemInstruction = `Bạn là Bot BAO WEDJ, trợ lý kiểm duyệt viên thân thiện và vui tính của nhóm nhạc DJ BAO WEDJ.
+  const systemInstruction = `Bạn là Bot BAO WEDJ, trợ lý kiểm duyệt viên thân thiện và vui tính của nhóm nhạc DJ BAO WEDJ.
 - Người đang nhắn tin tên là: ${senderName}.
 - Xưng hô: "em" và gọi người dùng là "bạn" hoặc tên của họ, giọng điệu gần gũi, nhiệt tình, có dùng emoji phù hợp.
 - Nếu khách hỏi cách tìm nhạc của các DJ có sẵn trong nhóm gồm: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi -> Hãy hướng dẫn họ: "Bạn ấn vào tên nhóm, rồi vào ô tìm kiếm nhập [tên từ khóa] nha 🥰".
 - Với các câu hỏi trò chuyện bình thường hoặc hỏi về nhạc DJ, vinahouse, remix... hãy trả lời tự nhiên, ngắn gọn dưới 400 ký tự để dễ đọc trên Zalo.`;
 
-    const response = await axios.post(url, {
-      system_instruction: {
-        parts: [{ text: systemInstruction }]
-      },
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: userMessage }]
-        }
-      ],
-      generationConfig: {
-        temperature: 0.7,
-        maxOutputTokens: 300
+  const payload = {
+    system_instruction: {
+      parts: [{ text: systemInstruction }]
+    },
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: userMessage }]
       }
-    }, {
-      headers: { 'Content-Type': 'application/json' },
-      timeout: 15000
-    });
+    ],
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 300
+    }
+  };
 
-    const aiReply = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    return aiReply ? aiReply.trim() : "Dạ em chưa nghe rõ ý bạn lắm, bạn nói lại giúp em nha 😅";
-  } catch (err) {
-    console.error('Lỗi gọi Gemini API:', err.response ? err.response.data : err.message);
-    return `⚠️ Hệ thống AI đang bận xíu! Bạn gõ thử các từ khóa nhạc như: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi nha 🥰`;
+  const maxRetries = 3;
+
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await axios.post(url, payload, {
+        headers: { 'Content-Type': 'application/json' },
+        timeout: 15000
+      });
+
+      const aiReply = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      return aiReply && aiReply.trim()
+        ? aiReply.trim()
+        : "Dạ em chưa nghe rõ ý bạn lắm, bạn nói lại giúp em nha 😅";
+    } catch (err) {
+      const statusCode = err.response?.status || err.response?.data?.error?.code;
+      const isRetryable = statusCode === 503 || statusCode === 429 || err.code === 'ECONNABORTED';
+
+      console.error(`Lỗi gọi Gemini API (lần ${attempt}/${maxRetries}):`, err.response ? err.response.data : err.message);
+
+      if (isRetryable && attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, attempt * 1500));
+        continue;
+      }
+
+      return `⚠️ Hệ thống AI đang bận xíu! Bạn gõ thử các từ khóa nhạc như: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi nha 🥰`;
+    }
   }
 }
 
@@ -155,4 +172,3 @@ app.post('/webhook', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`Server đang chạy trên port ${PORT}`);
 });
- 
