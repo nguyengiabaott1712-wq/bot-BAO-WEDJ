@@ -61,7 +61,7 @@ async function askGeminiAI(userMessage, senderName) {
   }
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_API_KEY}`;
 
     const systemInstruction = `Bạn là Bot BAO WEDJ, trợ lý kiểm duyệt viên thân thiện và vui tính của nhóm nhạc DJ BAO WEDJ.
 - Người đang nhắn tin tên là: ${senderName}.
