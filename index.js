@@ -4,8 +4,9 @@ const axios = require('axios');
 const app = express();
 const PORT = process.env.PORT || 10000;
 
-// Bot Token của Bảo
-const BOT_TOKEN = "3263910569141341001:kjGtgFCljEbwEJlJUIKkKHNuIWZCpEgCmdzbOUvbVPjcICXgatLDPvJvENFUkWIk";
+// Bot Token & Gemini API Key
+const BOT_TOKEN = process.env.BOT_TOKEN || "3263910569141341001:kjGtgFCljEbwEJlJUIKkKHNuIWZCpEgCmdzbOUvbVPjcICXgatLDPvJvENFUkWIk";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
 // Danh sách câu chào RANDOM khi tag bot
 const randomGreetings = [
@@ -16,7 +17,7 @@ const randomGreetings = [
   "Sẵn sàng phục vụ {name} rồi đây! Bạn cần tìm thông tin gì nè?"
 ];
 
-// Danh sách từ khóa trả lời tự động
+// Danh sách từ khóa trả lời tự động cố định
 const customResponses = {
   "tn": "Bạn ấn vào tên nhóm, rồi vào ô tìm kiếm: nhập [tn] nha🥰",
   "caothuc": "Bạn ấn vào tên nhóm, rồi vào ô tìm kiếm: nhập [caothuc] nha🥰",
@@ -37,21 +38,61 @@ app.get('/webhook', (req, res) => {
   res.status(200).send(req.query.challenge || 'OK');
 });
 
-// Hàm gửi tin nhắn
+// Hàm gửi tin nhắn về Zalo
 async function sendBotMessage(chatId, text) {
   try {
     const url = `https://bot-api.zaloplatforms.com/bot${BOT_TOKEN}/sendMessage`;
-
     const response = await axios.post(url, {
       chat_id: String(chatId),
       text: text
     }, {
       headers: { 'Content-Type': 'application/json' }
     });
-
     console.log("--> Đã gửi tin thành công:", response.data);
   } catch (err) {
     console.error('Lỗi gửi tin:', err.response ? err.response.data : err.message);
+  }
+}
+
+// Hàm gọi AI Gemini để trả lời tự động
+async function askGeminiAI(userMessage, senderName) {
+  if (!GEMINI_API_KEY) {
+    return `⚠️ Chưa cấu hình GEMINI_API_KEY trên Render!\nBạn gõ thử các từ khóa như: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi nha 🥰`;
+  }
+
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
+
+    const systemInstruction = `Bạn là Bot BAO WEDJ, trợ lý kiểm duyệt viên thân thiện và vui tính của nhóm nhạc DJ BAO WEDJ.
+- Người đang nhắn tin tên là: ${senderName}.
+- Xưng hô: "em" và gọi người dùng là "bạn" hoặc tên của họ, giọng điệu gần gũi, nhiệt tình, có dùng emoji phù hợp.
+- Nếu khách hỏi cách tìm nhạc của các DJ có sẵn trong nhóm gồm: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi -> Hãy hướng dẫn họ: "Bạn ấn vào tên nhóm, rồi vào ô tìm kiếm nhập [tên từ khóa] nha 🥰".
+- Với các câu hỏi trò chuyện bình thường hoặc hỏi về nhạc DJ, vinahouse, remix... hãy trả lời tự nhiên, ngắn gọn dưới 400 ký tự để dễ đọc trên Zalo.`;
+
+    const response = await axios.post(url, {
+      system_instruction: {
+        parts: [{ text: systemInstruction }]
+      },
+      contents: [
+        {
+          role: "user",
+          parts: [{ text: userMessage }]
+        }
+      ],
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 300
+      }
+    }, {
+      headers: { 'Content-Type': 'application/json' },
+      timeout: 15000
+    });
+
+    const aiReply = response.data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    return aiReply ? aiReply.trim() : "Dạ em chưa nghe rõ ý bạn lắm, bạn nói lại giúp em nha 😅";
+  } catch (err) {
+    console.error('Lỗi gọi Gemini API:', err.response ? err.response.data : err.message);
+    return `⚠️ Hệ thống AI đang bận xíu! Bạn gõ thử các từ khóa nhạc như: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi nha 🥰`;
   }
 }
 
@@ -77,10 +118,11 @@ app.post('/webhook', async (req, res) => {
 
   // XỬ LÝ TIN NHẮN VĂN BẢN
   let rawText = result.message?.text || result.text || '';
-  let text = rawText.toLowerCase().trim().replace(/@bot bao wedj/g, '').trim();
+  let cleanText = rawText.replace(/@bot bao wedj/gi, '').trim();
+  let text = cleanText.toLowerCase();
 
   if (rawText) {
-    console.log(`[Tin nhắn từ ${senderName} (${senderId})]: ${text}`);
+    console.log(`[Tin nhắn từ ${senderName} (${senderId})]: ${cleanText}`);
 
     // 1. Chỉ tag bot hoặc gõ câu chào -> Chào RANDOM
     if (text === "" || text === "hi" || text === "hello" || text === "chao" || text === "chào") {
@@ -96,23 +138,21 @@ app.post('/webhook', async (req, res) => {
       return;
     }
 
-    // 3. Kiểm tra từ khóa hợp lệ
-    let matched = false;
+    // 3. Kiểm tra từ khóa hợp lệ có sẵn (Ưu tiên trả lời ngay không tốn lượt AI)
     for (const key in customResponses) {
       if (text.includes(key)) {
         await sendBotMessage(chatId, customResponses[key]);
-        matched = true;
-        break;
+        return;
       }
     }
 
-    // 4. Nếu gõ sai từ khóa -> Nhắc nhở cú pháp
-    if (!matched) {
-      await sendBotMessage(chatId, `⚠️ Từ khóa "${text}" không có trong hệ thống!\nBạn gõ thử các từ khóa như: tn, caothuc, quoc dinh, bach chien, hl, van tri, damcuoi nha 🥰`);
-    }
+    // 4. Không trùng từ khóa cố định -> Chuyển cho AI trả lời tự nhiên
+    const aiAnswer = await askGeminiAI(cleanText, senderName);
+    await sendBotMessage(chatId, aiAnswer);
   }
 });
 
 app.listen(PORT, () => {
   console.log(`Server đang chạy trên port ${PORT}`);
 });
+ 
