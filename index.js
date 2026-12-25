@@ -62,3 +62,14 @@ app.post('/forward-deal', async (req, res) => {
 app.listen(PORT, () => {
   console.log(`Server Shopee Deal đang chạy trên port ${PORT}`);
 });
+app.post('/webhook', async (req, res) => {
+  res.status(200).send('OK');
+  const data = req.body;
+  const result = data.result || data;
+  const chatId = result.chat?.id || result.message?.chat?.id;
+  console.log("==> ID NHÓM ZALO:", chatId);
+
+  if (chatId) {
+    await sendBotMessage(chatId, `ID nhóm này là: ${chatId}`);
+  }
+});
