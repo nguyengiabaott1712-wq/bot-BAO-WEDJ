@@ -4,9 +4,10 @@ const axios = require('axios');
 const app = express();
 const PORT = process.env.PORT || 10000;
 
-const BOT_TOKEN = process.env.BOT_TOKEN || "3263910569141341001:kjGtgFCljEbwEJlJUIKkKHNuIWZCpEgCmdzbOUvbVPjcICXgatLDPvJvENFUkWIk";
-const ZALO_DEAL_CHAT_ID = process.env.ZALO_DEAL_CHAT_ID;
+const BOT_TOKEN = process.env.BOT_TOKEN;
+const ZALO_DEAL_CHAT_ID = process.env.ZALO_DEAL_CHAT_ID || "zgr-b917085a390bd055891a";
 const FORWARD_SECRET = process.env.FORWARD_SECRET || "baowedj123";
+
 const sentVouchers = new Set();
 
 app.use(express.json());
@@ -39,10 +40,11 @@ app.post('/forward-deal', async (req, res) => {
   if (secret !== FORWARD_SECRET) return res.status(403).send('Forbidden');
   if (!text || !ZALO_DEAL_CHAT_ID) return res.status(200).send('Skipped');
 
-  // Bỏ qua tin không có mã hoặc báo hết lượt
-  if (text.includes('Hiện chưa có voucher') || !/VOUCHER:/i.test(text)) {
-    return res.status(200).send('Ignored');
-  }
+  // Bỏ qua tin báo hết lượt; nếu muốn nhận cả deal không có tiền tố VOUCHER: thì bỏ điều kiện !/VOUCHER:/i
+if (text.includes('Hiện chưa có voucher')) {
+  return res.status(200).send('Ignored');
+}
+
 
   // Lọc trùng theo mã voucher
   const match = text.match(/VOUCHER:\s*([A-Z0-9]+)/i);
